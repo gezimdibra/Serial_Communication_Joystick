@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Arduino Joystick Game</title>
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+    }
+
+    canvas {
+      border: 2px solid black;
+      background: #eee;
+      margin-top: 10px;
+    }
+
+    #debug {
+      margin-top: 10px;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+
+<h2>Joystick Game 🎮</h2>
+<button onclick="connect()">Connect Arduino</button>
+
+<div id="debug">
+  X: -- | Y: --
+</div>
+
+<canvas id="game" width="400" height="400"></canvas>
+
+<script>
+let port, reader;
+
+let player = { x: 200, y: 200, size: 20 };
+
+// Buffer for incomplete serial data
+let buffer = "";
+
+async function connect() {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 9600 });
+
+    const decoder = new TextDecoderStream();
+    port.readable.pipeTo(decoder.writable);
+    reader = decoder.readable.getReader();
+
+    readLoop();
+  } catch (err) {
+    alert("Connection failed: " + err);
+    console.error(err);
+  }
+}
+
+async function readLoop() {
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    if (value) {
+      buffer += value;
+
+      let lines = buffer.split("\n");
+      buffer = lines.pop(); // keep incomplete line
+
+      for (let line of lines) {
+        handleInput(line.trim());
+      }
+    }
+  }
+}
+
+function handleInput(data) {
+  if (!data.includes(",")) return;
+
+  let parts = data.split(",");
+  if (parts.length < 2) return;
+
+  let x = parseInt(parts[0]);
+  let y = parseInt(parts[1]);
+
+  if (isNaN(x) || isNaN(y)) return;
+
+  // Display stable values
+  document.getElementById("debug").innerText =
+    "X: " + x + " | Y: " + y;
+
+  let dx = y - 512;     
+let dy = x - 512;     
+
+dy = -dy;             
+dx = -dx;
+
+  let deadzone = 40;
+
+  if (Math.abs(dx) > deadzone) {
+    player.x += dx * 0.02;
+  }
+
+  if (Math.abs(dy) > deadzone) {
+    player.y -= dy * 0.02;
+  }
+
+  // Bounds
+  player.x = Math.max(0, Math.min(380, player.x));
+  player.y = Math.max(0, Math.min(380, player.y));
+}
+
+// Canvas
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function gameLoop() {
+  ctx.clearRect(0, 0, 400, 400);
+
+  ctx.fillStyle = "blue";
+  ctx.fillRect(player.x, player.y, player.size, player.size);
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
